@@ -31,6 +31,7 @@ struct Slot {
     const char* name = nullptr;
     Handler fn = nullptr;
     bool own_locks = false;
+    bool is_d3dkmt = false;
 };
 
 std::unordered_map<std::string, Slot>& registry() {
@@ -43,7 +44,9 @@ std::atomic<bool> g_refused[0x10000];  // which services that are not implemente
 std::deque<std::string> g_names;  // owns the names of unimplemented services (never moves them)
 }  // namespace
 
-SyscallRegistration::SyscallRegistration(const char* name, Handler h, Locks l) { registry()[name] = {name, h, l == OwnLocks}; }
+SyscallRegistration::SyscallRegistration(const char* name, Handler h, Locks l) {
+    registry()[name] = {name, h, l == OwnLocks, name && std::strncmp(name, "NtGdiDdDDI", 10) == 0};
+}
 
 void bind_syscalls(u64 base, const char* image_name) {
     static std::mutex mu;  // win32u.dll is bound when it is mapped, and two threads may do that at once
@@ -99,7 +102,7 @@ void dispatch_syscall(u32 ssn, Call& c) {
     if (c.th && c.th->teb && c.sp() < *gp<u64>(c.th->teb + 0x10)) grow_stack(c.sp());
     // A thread becomes a GUI thread on its first win32k call.
     // One lock guards win32k's state, for the length of a service (graphics kernel calls apart).
-    bool user = (ssn & 0x1000) && !s.own_locks && !(s.name && std::strncmp(s.name, "NtGdiDdDDI", 10) == 0);
+    bool user = (ssn & 0x1000) && !s.own_locks && !s.is_d3dkmt;
     // Windows code never runs with the user lock held; if it did, the desktop would soon stop.
     if (win32k::user_lock_held()) {
         logf("[session] thread %d came into %s with the user lock", gettid(), syscall_name(ssn));
