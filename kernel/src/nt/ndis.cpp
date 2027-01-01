@@ -40,7 +40,7 @@ NTSTATUS enumerate(u64 out, u32 out_len, u64& info) {
     u32 *head = gp<u32>(out), room = out_len - 0x30;
     u64 at = out + 0x10, end = out + out_len;
     for (const Interface& i : adapters()) {
-        const std::u16string texts[2] = {u"\\DEVICE\\" + i.guid, i.type == 71 ? u"Android's Wi-Fi" : i.type == 243 ? (i.fixed == 244 ? u"Android's cellular 2" : u"Android's cellular") : u"Android's network"};
+        const std::u16string texts[2] = {u"\\DEVICE\\" + i.guid, i.type == 71 ? u"Android's Wi-Fi" : u"Android's network"};
         const u32 size = 0x20 + static_cast<u32>(texts[0].size() + texts[1].size()) * 2;
         ++head[1];
         head[2] += size;
@@ -67,8 +67,8 @@ std::string bytes(T v) { return std::string(reinterpret_cast<const char*>(&v), s
 std::string query(const Interface& i, u32 oid) {
     switch (oid >> 24 == 0x80 ? oid & 0x7FFFFFFF : oid) {  // that bit: the driver need not be woken up for it
         case 0x00010104:                                             // OID_GEN_MEDIA_IN_USE
-        case 0x00010103: return bytes<u32>(i.type == 243 ? 9 : 0);   // OID_GEN_MEDIA_SUPPORTED: WWAN=9, 802.3=0
-        case 0x00010202: return bytes<u32>(i.type == 71 ? 9 : i.type == 243 ? 8 : 0); // OID_GEN_PHYSICAL_MEDIUM
+        case 0x00010103: return bytes<u32>(0);                       // OID_GEN_MEDIA_SUPPORTED: 802.3, as Windows shows Wi-Fi
+        case 0x00010202: return bytes<u32>(i.type == 71 ? 9 : 0);    // OID_GEN_PHYSICAL_MEDIUM: native 802.11; 802.3 is 0 here
         case 0x00010107: return bytes<u32>(static_cast<u32>(link_speed(i) / 100));  // OID_GEN_LINK_SPEED
         case 0x00010206: return bytes(link_speed(i)) + bytes(link_speed(i));        // OID_GEN_MAX_LINK_SPEED: out, in
         case 0x00010114: return bytes<u32>(i.up ? 0 : 1);            // OID_GEN_MEDIA_CONNECT_STATUS
@@ -88,7 +88,7 @@ std::shared_ptr<File> ndis_open(const std::u16string& device) {
     for (const Interface& i : adapters())
         if (device == i.guid) {
             auto f = make_fd_file(-1, false, Device::Ndis);
-            f->state = std::make_shared<u32>(i.fixed ? i.fixed : i.type);
+            f->state = std::make_shared<u32>(i.type);
             return f;
         }
     return nullptr;
@@ -106,7 +106,7 @@ NTSTATUS ndis_ioctl(const File& f, u32 code, u64 in, u32 in_len, u64 out, u32 ou
     }
     const u32 type = *std::static_pointer_cast<u32>(f.state);
     const std::vector<Interface> all = adapters();
-    auto i = std::find_if(all.begin(), all.end(), [&](const Interface& x) { return (x.fixed ? x.fixed : x.type) == type; });
+    auto i = std::find_if(all.begin(), all.end(), [&](const Interface& x) { return x.type == type; });
     if (i == all.end()) return 0xC000000E;  // STATUS_NO_SUCH_DEVICE
     if ((code != kQueryGlobal && code != kQuerySelected && code != kQuerySelected2) || in_len < 4) {
         PN_REFUSED("[ndis] adapter request %x (%u bytes) not supported", code, in_len);
@@ -136,29 +136,7 @@ NTSTATUS ndis_ioctl(const File& f, u32 code, u64 in, u32 in_len, u64 out, u32 ou
 // class Net whose driver key names the adapter, and without one it does not take the adapter.
 static constexpr char16_t kNetClass[] = u"{4d36e972-e325-11ce-bfc1-08002be10318}";
 
-static std::u16string adapter_desc(const Interface& i) {
-    return i.type == 71 ? u"Android's Wi-Fi" : i.type == 243 ? (i.fixed == 244 ? u"Android's cellular 2" : u"Android's cellular") : u"Android's network";
-}
-
-static std::u16string driver_of(const Interface& i) {
-    if (i.type == 71) return std::u16string(kNetClass) + u"\\0000";
-    if (i.fixed == 243) return std::u16string(kNetClass) + u"\\0002";
-    if (i.fixed == 244) return std::u16string(kNetClass) + u"\\0003";
-    return std::u16string(kNetClass) + u"\\0001";
-}
-
-static std::u16string instance_of(const Interface& i) {
-    if (i.type == 71) return u"ROOT\\NET\\0000";
-    if (i.fixed == 243) return u"ROOT\\NET\\0002";
-    if (i.fixed == 244) return u"ROOT\\NET\\0003";
-    return u"ROOT\\NET\\0001";
-}
-
-static std::u16string hardware_of(const Interface& i) {
-    if (i.type == 71) return u"ROOT\\PNTWLAN";
-    if (i.type == 243) return u"ROOT\\PNTWWAN";
-    return u"ROOT\\PNTNET";
-}
+static std::u16string driver_of(const Interface& i) { return std::u16string(kNetClass) + (i.type == 71 ? u"\\0000" : u"\\0001"); }
 
 void announce_adapters() {
     using namespace devices;
@@ -169,10 +147,10 @@ void announce_adapters() {
         return Property{{kSet, id}, kTypeString, {p, p + s.size() * 2 + 2}};
     };
     for (const Interface& i : adapters()) {
-        const std::u16string name = adapter_desc(i);
-        Property hardware = text(3, hardware_of(i));
+        const std::u16string name = i.type == 71 ? u"Android's Wi-Fi" : u"Android's network";
+        Property hardware = text(3, i.type == 71 ? u"ROOT\\PNTWLAN" : u"ROOT\\PNTNET");
         hardware.type = kTypeStringList, hardware.data.resize(hardware.data.size() + 2);  // one, and the list's own zero
-        announce(instance_of(i),
+        announce(i.type == 71 ? u"ROOT\\NET\\0000" : u"ROOT\\NET\\0001",
                  {text(2, name), hardware, text(9, u"Net"), {{kSet, 10}, kTypeGuid, {kNet.b, kNet.b + 16}}, text(11, driver_of(i))}, kInterface, i.guid, {});
     }
 }
@@ -185,7 +163,7 @@ std::shared_ptr<Object> adapter_key(const std::u16string& driver) {
         bool made = false;
         if (!nt_success(reg_create(path, reg::OPTION_VOLATILE, u"", key, made))) return nullptr;
         if (made) {
-            const std::u16string name = adapter_desc(i);
+            const std::u16string name = i.type == 71 ? u"Android's Wi-Fi" : u"Android's network";
             for (auto& [value, data] : {std::pair{u"NetCfgInstanceId", i.guid}, std::pair{u"DriverDesc", name}})
                 reg_set_value(*key, value, 1, reinterpret_cast<const u8*>(data.c_str()), data.size() * 2 + 2);
         }

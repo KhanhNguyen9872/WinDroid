@@ -660,19 +660,17 @@ NTSTATUS wifi_ioctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u
         case 0x12C010: r.mode = in_len >= 12 ? gp<u32>(in)[2] : value; break;
         case 0x12C334: r.phy = std::min<u32>(value, std::size(kPhys) - 1); break;
         case 0x12C1D4: {
-            // Turning Wi-Fi off/on inside Windows only gates Windows traffic and never touches Android's Wi-Fi switch.
+            // WlanSvc sets the switch at its start, too, as it was in the last session, and pntwifi.dll only to what Android
+            // has. Anything else is the user's wish, from the settings or the action centre.
+            constexpr u64 kStarted = 30'000;
             const bool to = value != 0;
+            const bool wish = r.on[r.phy] != to && around().on != to && (front || win32k::now_ms() - r.opened > kStarted);
             r.turn(r.phy, to);
             if (!to) r.unlike = false;
-            else if (!around().on) r.unlike = true;
-            const bool prev = phone().wifi_os_enabled.exchange(to, std::memory_order_acq_rel);
-            if (prev != to) {
-                ++phone().network;
-                phone().changed.notify_all();
-                PN_INFO("[wifi] Windows Wi-Fi switch -> %s (Android Wi-Fi untouched)", to ? "on" : "off");
-            }
+            else if (!around().on) r.asked = wish || (r.unlike && r.asked), r.unlike = true, r.asked_back = air().back;
             tell_soon();
             lk.unlock();
+            if (wish) show_android("the switch in Windows");
             break;
         }
         case 0x12C118: r.wanted.assign(gp<char>(in) + 8, std::min<u32>(value, 32)); break;  // DOT11_SSID
@@ -725,7 +723,22 @@ NTSTATUS wifi_ioctl(Call& c, const std::shared_ptr<File>& f, u32 code, u64 in, u
             break;
         }
         case 0x1280FC:
-            // Leaving Wi-Fi inside Windows only disconnects Windows and never opens or modifies Android's Wi-Fi panel.
+            if (front && !r.joined.empty()) {
+                // The user's "Disconnect", unless Windows asks for a network next, or Android has left this one.
+                const Around a = around();
+                if (a.here() && a.here()->name() == r.joined)
+                    std::thread([w = std::weak_ptr<File>(f), connects = r.connects] {
+                        ::usleep(700'000);
+                        auto file = w.lock();
+                        if (!file) return;
+                        {
+                            Radio& r = radio(*file);
+                            std::lock_guard lk(r.mu);
+                            if (r.connects != connects) return;
+                        }
+                        show_android("the network is left in Windows");
+                    }).detach();
+            }
             r.joining = false;
             if (!r.joined.empty()) r.left(kByWindows);
             r.left(kOver);

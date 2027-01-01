@@ -361,14 +361,10 @@ static void launch(pid_t host, int liveness_write) {
     _exit(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
 }
 
-static bool g_session_mapped = false;
-bool session_active() { return g_session_mapped; }
-
 static void map_session() {
     void* p = mmap(reinterpret_cast<void*>(kSessionBase), kSessionSize, PROT_READ | PROT_WRITE,
                    MAP_SHARED | MAP_FIXED_NOREPLACE, kSessionFd, 0);
     if (p != reinterpret_cast<void*>(kSessionBase)) fatal("cannot map the session: %s", strerror(errno));
-    g_session_mapped = true;
 }
 
 static void keep_as(int fd, int want) {

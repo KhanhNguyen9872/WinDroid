@@ -133,8 +133,8 @@
     <!-- Settings & Menu -->
     <string name="menu">菜单</string>
     <string name="settings_version">WinDroid %1$s</string>
-    <string name="network_default">网络（依赖 Android 宿主）</string>
-    <string name="network_manage">Android Wi-Fi 设置</string>
+    <string name="network_default">Android 网络连接</string>
+    <string name="network_manage">管理网络</string>
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_cell">移动数据</string>
     <string name="network_eth">以太网</string>
@@ -411,18 +411,4 @@
     <string name="android_home_on">把 Windows 用作主屏幕</string>
     <string name="android_home_about">Android 的主屏幕按钮会回到 Windows 的“开始”屏幕。Android 会再询问一次。此后 Windows 会在手机首次解锁后启动，并一直占用内存。</string>
     <string name="pinned_no_apps">请先解除固定：WinDroid 固定时，Android 不会打开其他应用。</string>
-    <!-- Cellular bridge -->
-    <string name="cellular_data_toggle">允许在 Windows 中使用移动数据</string>
-    <string name="cellular_data_about">Wi-Fi 与 SIM 均依赖 Android 宿主网络。在 Windows 内关闭 Wi-Fi 或移动数据只会断开 Windows 的网络，不会修改 Android 系统开关。同步显示运营商、信号格数、2G/3G/4G/5G 与频段。</string>
-    <string name="cellular_status_active">%1$s · %2$s · %3$d/4 格信号</string>
-    <string name="cellular_status_connected">%1$s · %2$d/4 格信号</string>
-    <string name="cellular_status_no_sim">未检测到 SIM 卡</string>
-    <string name="cellular_status_no_service">无服务</string>
-    <string name="cellular_status_emergency">仅限紧急呼叫</string>
-    <string name="cellular_status_off">已在 Windows 中禁用</string>
-    <string name="cellular_status_roaming">漫游</string>
-    <string name="cellular_status_data">数据</string>
-    <string name="cellular_band_manage">Android 移动网络与频段</string>
-    <string name="cellular_grant_permission">授予电话权限</string>
-    <string name="cellular_permission_note">授予电话权限后可从 Android 读取运营商名称、信号格数、频段和 4G/5G 状态。</string>
 </resources>

@@ -134,8 +134,8 @@
     <!-- Settings & Menu -->
     <string name="menu">Menu</string>
     <string name="settings_version">WinDroid %1$s</string>
-    <string name="network_default">Network (from Android)</string>
-    <string name="network_manage">Android Wi-Fi settings</string>
+    <string name="network_default">Android connection</string>
+    <string name="network_manage">Manage networks</string>
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_cell">Mobile data</string>
     <string name="network_eth">Ethernet</string>
@@ -412,18 +412,4 @@
     <string name="android_home_on">Windows as the home screen</string>
     <string name="android_home_about">Android\'s Home button leads to Windows\' Start. Android asks once more. Windows then starts with the phone\'s first unlock and needs memory all the time.</string>
     <string name="pinned_no_apps">Unpin WinDroid first: Android opens no other app while it is pinned.</string>
-    <!-- Cellular bridge -->
-    <string name="cellular_data_toggle">Allow cellular data in Windows</string>
-    <string name="cellular_data_about">Wi-Fi and SIM both follow your Android host. Turning Wi-Fi or cellular data off inside Windows only disconnects Windows and never changes Android\'s switches. Mirrors carrier, signal bars, 2G/3G/4G/5G status, and radio band.</string>
-    <string name="cellular_status_active">%1$s · %2$s · %3$d/4 bars</string>
-    <string name="cellular_status_connected">%1$s · %2$d/4 bars</string>
-    <string name="cellular_status_no_sim">No SIM detected</string>
-    <string name="cellular_status_no_service">No service</string>
-    <string name="cellular_status_emergency">Emergency calls only</string>
-    <string name="cellular_status_off">Disabled in Windows</string>
-    <string name="cellular_status_roaming">Roaming</string>
-    <string name="cellular_status_data">Data</string>
-    <string name="cellular_band_manage">Android mobile network &amp; band</string>
-    <string name="cellular_grant_permission">Allow Phone permission</string>
-    <string name="cellular_permission_note">Grant Phone permission to read carrier name, signal bars, band, and 4G/5G state from Android.</string>
 </resources>

@@ -4,8 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Which network Windows is on, and when it changes. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Optional: reads Android SIM carrier, signal strength, and 3G/4G/5G radio type for Cellular bridge. -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- Android gives the names of Wi-Fi networks to no app without these. Asked for when the user looks at the networks in Windows. -->

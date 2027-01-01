@@ -143,10 +143,10 @@ std::vector<Interface> host_interfaces() {
 constexpr u32 kNoHostIndex = 0x7F00;  // the index of an adapter that nothing of Android's is behind
 
 void phone_adapters(std::vector<Interface>& all, const std::string& kind, const std::string& name, bool wifi, bool apart) {
-    Interface wlan, cable, wwan0, wwan1;
-    auto make = [](Interface& i, u32 type, u32 fixed, const char* tag) {
-        i.type = type, i.fixed = fixed, i.v4 = i.v6 = true;
-        i.index = kNoHostIndex + fixed;
+    Interface wlan, cable;
+    auto make = [](Interface& i, u32 type, const char* tag) {
+        i.type = type, i.fixed = type, i.v4 = i.v6 = true;
+        i.index = kNoHostIndex + type;
         // {504E5400-0000-4000-8000-0000<tag>}
         const u8 g[16] = {0x00, 0x54, 0x4E, 0x50, 0, 0, 0, 0x40, 0x80, 0, 0, 0, static_cast<u8>(tag[0]), static_cast<u8>(tag[1]), static_cast<u8>(tag[2]), static_cast<u8>(tag[3])};
         std::memcpy(i.guid_bytes, g, 16);
@@ -154,10 +154,8 @@ void phone_adapters(std::vector<Interface>& all, const std::string& kind, const 
         std::snprintf(t, sizeof t, "{504E5400-0000-4000-8000-0000%02X%02X%02X%02X}", g[12], g[13], g[14], g[15]);
         i.guid = widen(t);
     };
-    make(wlan, 71, 71, "WLAN");
-    make(cable, 6, 6, "WIRE");
-    make(wwan0, 243, 243, "WWA0");
-    make(wwan1, 243, 244, "WWA1");
+    make(wlan, 71, "WLAN");
+    make(cable, 6, "WIRE");
     std::vector<Interface> now;
     for (Interface& i : all) {
         if (i.type == 24) {
@@ -181,14 +179,6 @@ void phone_adapters(std::vector<Interface>& all, const std::string& kind, const 
         if (const u32 n = if_nametoindex("wlan0"); n && n != cable.index) wlan.index = n;  // it is down
     if (wifi) now.push_back(std::move(wlan));
     now.push_back(std::move(cable));
-    // Expose virtual WWAN adapters so WwanSvc / GetIfEntry2 recognize WwanProt GUIDs.
-    bool has_sim1 = false;
-    {
-        win32k::UserGuard g;
-        has_sim1 = phone().cellular[1].told && phone().cellular[1].sim_present;
-    }
-    now.push_back(std::move(wwan0));
-    if (has_sim1) now.push_back(std::move(wwan1));
     all = std::move(now);
 }
 
@@ -246,14 +236,14 @@ std::u16string shown_name(const Interface& i) {
         case 24: return u"Loopback";
         case 71: return u"Wi-Fi";
         case 6: if (i.fixed) return u"Ethernet"; break;
-        case 243: return i.fixed == 244 ? u"Cellular 2" : i.fixed == 243 ? u"Cellular" : u"Cellular (" + widen(i.name) + u")";
+        case 243: return u"Cellular (" + widen(i.name) + u")";
         case 53: return u"VPN";
     }
     return u"Ethernet (" + widen(i.name) + u")";
 }
 std::u16string description(const Interface& i) {
     if (i.type == 24) return u"Software Loopback Interface 1";
-    if (i.fixed) return i.type == 71 ? u"Android's Wi-Fi" : i.type == 243 ? (i.fixed == 244 ? u"Android's cellular 2" : u"Android's cellular") : u"Android's network";
+    if (i.fixed) return i.type == 71 ? u"Android's Wi-Fi" : u"Android's network";
     return u"PocketNT network interface (" + widen(i.name) + u")";
 }
 
@@ -282,9 +272,8 @@ void interface_row(const Interface& i, Row& r) {
     put_bytes(st, 536, i.guid_bytes, 16);
     put<u16>(st, 552, i.type != 24);
     put<u32>(st, 588, i.type != 24);
-    put<u32>(st, 592, i.type == 243 ? 9 : 0);
-    if (i.type == 71) put<u32>(st, 596, 9);       // NdisPhysicalMediumNative802_11
-    else if (i.type == 243) put<u32>(st, 596, 8); // NdisPhysicalMediumWirelessWan
+    put<u32>(st, 592, 0);
+    if (i.type == 71) put<u32>(st, 596, 9);  // NdisPhysicalMediumNative802_11
 }
 
 void adapter_row(const Interface& i, Row& r) {  // the same interface for GetAdaptersAddresses
@@ -310,8 +299,7 @@ void adapter_row(const Interface& i, Row& r) {  // the same interface for GetAda
     put_bytes(st, 0x218, i.guid_bytes, 16);
     put<u8>(st, 0x228, i.type != 24);   // a connector is present
     put<u32>(st, 0x22C, i.type != 24);  // hardware
-    if (i.type == 71) put<u32>(st, 0x234, 9);       // NdisPhysicalMediumNative802_11
-    else if (i.type == 243) { put<u32>(st, 0x230, 9); put<u32>(st, 0x234, 8); } // NdisMedium/PhysicalMediumWirelessWan
+    if (i.type == 71) put<u32>(st, 0x234, 9);  // NdisPhysicalMediumNative802_11
 }
 
 void address_row(const Interface& i, const Interface::Address& a, bool v6, Row& r) {

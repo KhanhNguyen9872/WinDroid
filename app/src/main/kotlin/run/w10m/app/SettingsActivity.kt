@@ -1,6 +1,5 @@
 package run.w10m.app
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
@@ -97,8 +96,6 @@ class SettingsActivity : Activity() {
     private lateinit var power: Button
     private lateinit var networkStatus: TextView
     private var network: DefaultNetwork? = null
-    private lateinit var cellularStatus: TextView
-    private lateinit var cellularPermButton: Button
     private lateinit var graphics: View
     private lateinit var refreshValue: TextView
     private lateinit var resolutionValue: TextView
@@ -230,9 +227,6 @@ class SettingsActivity : Activity() {
         // Without a network the callback says nothing.
         if (connectivity.activeNetwork == null) showNetwork()
         connectivity.registerDefaultNetworkCallback(callback, main)
-        session.cellular.onChange = { if (!isDestroyed) main.post(::updateCellularSummary) }
-        session.cellular.refresh()
-        updateCellularSummary()
         if (page == Page.LOGS) main.post(refreshLog)
         main.post(refreshPinning)
     }
@@ -240,7 +234,6 @@ class SettingsActivity : Activity() {
     override fun onPause() {
         network?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         network = null
-        session.cellular.onChange = {}
         session.unwatch(onSession)
         session.androidApps.unwatch(onApps)
         updater.removeListener(onUpdate)
@@ -544,17 +537,6 @@ class SettingsActivity : Activity() {
             networkStatus = look.text()
             addView(networkStatus, look.full(12))
             command(R.string.network_manage, 12) { openNetwork() }
-            cellularStatus = look.text(13f, look.soft)
-            cellularPermButton = look.button(R.string.cellular_grant_permission) {
-                requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQ_PHONE_STATE)
-            }
-            toggle(R.string.cellular_data_toggle, R.string.cellular_data_about, session.cellular.enabled) { on ->
-                session.cellular.enabled = on
-                updateCellularSummary()
-            }
-            addView(cellularStatus, look.full(6))
-            command(R.string.cellular_band_manage, 10) { openMobileNetwork() }
-            addView(cellularPermButton, look.own(10))
             graphics = look.column().apply {
                 heading(R.string.settings_graphics)
                 toggle(R.string.gpu, R.string.gpu_about, session.windows.gpu) { session.windows.gpu = it }
@@ -680,83 +662,6 @@ class SettingsActivity : Activity() {
             }
         }
         Toast.makeText(this, R.string.network_unavailable, Toast.LENGTH_LONG).show()
-    }
-
-    private fun updateCellularSummary() {
-        if (!::cellularStatus.isInitialized) return
-        val c = session.cellular
-        val snaps = c.snapshots
-        val needPerm = snaps.firstOrNull()?.hasPhonePermission != true
-        cellularStatus.text = when {
-            needPerm -> getString(R.string.cellular_permission_note)
-            !c.enabled -> getString(R.string.cellular_status_off)
-            else -> snaps.joinToString("\n") { snap ->
-                val label = "SIM ${snap.slot + 1}"
-                when {
-                    !snap.simPresent -> "$label: ${getString(R.string.cellular_status_no_sim)}"
-                    !snap.inService && snap.emergencyOnly -> {
-                        val radio = c.radioLabel(snap.radioType, snap.carrierAggregation)
-                        val rf = listOf(radio, snap.band, c.bandwidthLabel(snap.bandwidthKhz)).filter { it.isNotEmpty() }.joinToString(" ")
-                        val detail = listOfNotNull(
-                            rf.takeIf { it.isNotEmpty() },
-                            getString(R.string.cellular_status_emergency),
-                        ).joinToString(" · ")
-                        "$label: $detail"
-                    }
-                    !snap.inService -> "$label: ${getString(R.string.cellular_status_no_service)}"
-                    else -> {
-                        val carrier = snap.carrier.ifBlank { snap.simName }.ifBlank { "Cellular" }
-                        val radio = c.radioLabel(snap.radioType, snap.carrierAggregation)
-                        val bw = c.bandwidthLabel(snap.bandwidthKhz)
-                        val rfParts = buildList {
-                            if (radio.isNotEmpty()) add(radio)
-                            if (snap.band.isNotEmpty()) add(snap.band)
-                            if (bw.isNotEmpty()) add(bw)
-                        }.joinToString(" ")
-                        val tags = buildList {
-                            if (rfParts.isNotEmpty()) add(rfParts)
-                            if (snap.roaming) add(getString(R.string.cellular_status_roaming))
-                            if (snap.isDefaultData) add(getString(R.string.cellular_status_data))
-                        }.joinToString(" · ")
-                        val head = if (tags.isNotEmpty()) {
-                            "$label: ${getString(R.string.cellular_status_active, carrier, tags, snap.bars)}"
-                        } else {
-                            "$label: ${getString(R.string.cellular_status_connected, carrier, snap.bars)}"
-                        }
-                        val extra = buildList {
-                            if (snap.dbm in -156..-31) add("${snap.dbm} dBm")
-                            snap.snrDb?.let { add("SNR $it dB") }
-                            if (snap.channel >= 0 && snap.channelLabel.isNotEmpty()) add("${snap.channelLabel} ${snap.channel}")
-                            if (snap.pci >= 0) add("PCI ${snap.pci}")
-                        }.joinToString(" · ")
-                        if (extra.isNotEmpty()) "$head\n    $extra" else head
-                    }
-                }
-            }
-        }
-        cellularPermButton.visibility = if (needPerm) View.VISIBLE else View.GONE
-    }
-
-    private fun openMobileNetwork() {
-        if (settingsBarred()) return
-        for (action in listOf(Settings.ACTION_NETWORK_OPERATOR_SETTINGS, Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)) {
-            try {
-                startActivity(Intent(action))
-                return
-            } catch (_: ActivityNotFoundException) {
-                continue
-            } catch (_: SecurityException) {
-                continue
-            }
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_PHONE_STATE) {
-            session.cellular.refresh()
-            updateCellularSummary()
-        }
     }
 
     // ── Android apps ────────────────────────────────────────────────────────
@@ -1472,7 +1377,6 @@ class SettingsActivity : Activity() {
         /** The numbers of the questions for a file, and whether Windows is to be the home screen. */
         private const val PACK = 1
         private const val HOME = 2
-        private const val REQ_PHONE_STATE = 102
     }
 }
 

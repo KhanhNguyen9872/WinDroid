@@ -42,9 +42,6 @@ class Link(private val name: String, private var width: Int, private var height:
         /** What Windows wants of the phone's Wi-Fi; see [Wifi.take]. */
         fun onWifi(line: String)
 
-        /** What Windows wants of the phone's cellular state; see [Cellular.take]. */
-        fun onCellular(line: String)
-
         /** An Android app was tapped in Windows, see [AndroidApps.open], or App Settings. */
         fun onAndroidApp(id: String)
 
@@ -253,8 +250,6 @@ class Link(private val name: String, private var width: Int, private var height:
             }
             line.startsWith("x ") -> listener.onEnded(line != "x 0")
             line.startsWith("s W ") -> listener.onWifi(line.substring(2))
-            line.startsWith("C ") -> listener.onCellular(line)
-            line.startsWith("s C ") -> listener.onCellular(line.substring(2))
             line.startsWith("s A ") -> listener.onAndroidApp(line.substring(4))
             line.startsWith("M ") -> listener.onSensors(this, line.drop(2))
             line.startsWith("t ") -> line.split(" ").let { listener.onColors(it[1] == "1", it[2].toInt() or (0xFF shl 24)) }

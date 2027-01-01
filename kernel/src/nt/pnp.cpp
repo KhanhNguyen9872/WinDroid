@@ -227,9 +227,8 @@ NTSTATUS cm_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info)
     f.number(), f.number();
     const u32 what = f.number();
     const u64 name_is = f.pointer();
-    const u32 name_bytes = f.number();
     const Kind kind = what == kInterfaceName ? Kind::Interface : Kind::Device;
-    const bool ours = (what == kDeviceName || what == kInterfaceName) && name_at(name_is, name_bytes, name) && exists(kind, name);
+    const bool ours = (what == kDeviceName || what == kInterfaceName) && name_at(name_is, f.number(), name) && exists(kind, name);
     if (ours && code == kValidate) return answer(out, out_len, info, st::SUCCESS);
     if (ours && code == kStatus && kind == Kind::Device) return answer(out, out_len, info, st::SUCCESS, kDriverLoaded | kStarted, 0);
     if (ours && code == kKeys) {  // cfgmgr32 looks at the length itself when they do not fit, and calls that a small buffer
@@ -272,7 +271,6 @@ NTSTATUS cm_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info)
         if (bytes) p.data.assign(gp<u8>(data), gp<u8>(data) + bytes);
         return answer(out, out_len, info, set_property(kind, name, p) ? st::SUCCESS : st::OBJECT_NAME_NOT_FOUND);
     }
-    if (!ours && code == kGet && what == 3) return answer(out, out_len, info, st::NOT_FOUND);
     PN_REFUSED("[pnp] request 0x%x about %s not supported", code, name.empty() ? "nothing we have" : narrow(name).c_str());
     return st::INVALID_DEVICE_REQUEST;
 }
